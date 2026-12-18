@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Blackjack — a tiny card game</title>
+<style>
+  :root{--felt:#0b3d2e;--felt2:#062a1f;--gold:#f2c14e;--ink:#f7f3e8;--muted:#b9cfc4;--red:#d64550;--card:#fffdf6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1200px 700px at 50% -10%,#14614a,var(--felt) 55%,var(--felt2));color:var(--ink);min-height:100vh}
+  main{max-width:880px;margin:0 auto;padding:28px 18px 48px}
+  h1{margin:0;text-align:center;font-size:clamp(30px,6vw,48px);letter-spacing:.04em;color:var(--gold);text-shadow:0 2px 18px rgba(0,0,0,.45)}
+  .sub{text-align:center;color:var(--muted);margin:8px 0 22px;font-style:italic}
+  .hud{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:18px}
+  .pill{background:rgba(0,0,0,.28);border:1px solid rgba(242,193,78,.45);border-radius:999px;padding:7px 16px;font-size:15px}
+  .pill b{color:var(--gold)}
+  section{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px 18px;margin:14px 0}
+  h2{margin:0 0 4px;font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .score{color:var(--gold);font-size:18px}
+  .hand{display:flex;flex-wrap:wrap;gap:10px;min-height:118px;align-items:center;padding:8px 0 2px}
+  .card{width:78px;height:110px;background:var(--card);border-radius:10px;box-shadow:0 6px 16px rgba(0,0,0,.4);position:relative;color:#1c1c22;animation:deal .35s ease both}
+  @keyframes deal{from{transform:translateY(-16px) rotate(-3deg);opacity:0}to{transform:none;opacity:1}}
+  .card.red{color:var(--red)}
+  .card .corner{position:absolute;top:6px;left:8px;font-size:17px;line-height:1.05;text-align:center;font-weight:bold}
+  .card .corner.br{top:auto;left:auto;bottom:6px;right:8px;transform:rotate(180deg)}
+  .card .pip{position:absolute;inset:0;display:grid;place-items:center;font-size:38px}
+  .card.back{background:repeating-linear-gradient(45deg,#7a1f2b 0 8px,#5e1620 8px 16px);border:4px solid var(--card)}
+  .card.back .pip{color:var(--gold);font-size:30px}
+  #message{text-align:center;font-size:clamp(19px,3.4vw,26px);min-height:34px;margin:18px 0 6px;color:var(--ink)}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+  button{font:inherit;font-size:17px;padding:11px 24px;border-radius:999px;border:1px solid var(--gold);background:transparent;color:var(--gold);cursor:pointer;transition:.15s}
+  button:hover:not(:disabled){background:var(--gold);color:#231a02;transform:translateY(-1px)}
+  button:disabled{opacity:.32;cursor:default}
+  button.primary{background:var(--gold);color:#231a02;font-weight:bold}
+  .bet{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:12px;color:var(--muted)}
+  .chip{width:46px;height:46px;border-radius:50%;padding:0;font-size:14px;border:3px dashed rgba(255,255,255,.75);color:#fff}
+  .chip[data-v="10"]{background:#2563eb}.chip[data-v="25"]{background:#16a34a}.chip[data-v="50"]{background:#9333ea}.chip[data-v="100"]{background:#111827}
+  details{color:var(--muted);max-width:640px;margin:22px auto 0;line-height:1.55;font-size:15px}
+  summary{cursor:pointer;color:var(--gold);text-align:center}
+  kbd{background:rgba(0,0,0,.4);border-radius:4px;padding:1px 6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>★ Starlight Blackjack ★</h1>
+  <p class="sub">Beat the dealer to 21 — a self-contained card game, no downloads, no network.</p>
+  <div class="hud">
+    <span class="pill">Chips <b id="chips">1000</b></span>
+    <span class="pill">Bet <b id="bet">25</b></span>
+    <span class="pill">Hands won <b id="won">0</b></span>
+    <span class="pill">Best streak <b id="streak">0</b></span>
+    <span class="pill">Shoe <b id="shoe">312</b> cards</span>
+  </div>
+  <section aria-label="Dealer hand">
+    <h2>Dealer <span class="score" id="dealerScore"></span></h2>
+    <div class="hand" id="dealerHand"></div>
+  </section>
+  <section aria-label="Your hand">
+    <h2>You <span class="score" id="playerScore"></span></h2>
+    <div class="hand" id="playerHand"></div>
+  </section>
+  <p id="message" role="status">Place your bet, then deal.</p>
+  <div class="controls">
+    <button id="dealBtn" class="primary">Deal</button>
+    <button id="hitBtn" disabled>Hit</button>
+    <button id="standBtn" disabled>Stand</button>
+    <button id="doubleBtn" disabled>Double down</button>
+  </div>
+  <div class="bet" id="betRow">
+    <span>Bet:</span>
+    <button class="chip" data-v="10">10</button>
+    <button class="chip" data-v="25">25</button>
+    <button class="chip" data-v="50">50</button>
+    <button class="chip" data-v="100">100</button>
+  </div>
+  <details>
+    <summary>How to play</summary>
+    <p>Number cards count at face value, J/Q/K count 10, and an ace counts 11 unless that
+    would bust you, in which case it counts 1. Get closer to 21 than the dealer without
+    going over. A two-card 21 is a blackjack and pays 3:2. The dealer stands on all 17s.
+    Double down doubles your bet for exactly one more card. The shoe holds six decks and
+    reshuffles when it runs low; if you run out of chips, the house refills you to 1,000.
+    Keyboard: <kbd>D</kbd> deal, <kbd>H</kbd> hit, <kbd>S</kbd> stand, <kbd>X</kbd> double.</p>
+  </details>
+</main>
+<script>
+"use strict";
+const SUITS = ["♠","♥","♦","♣"], RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+const $ = id => document.getElementById(id);
+let shoe = [], player = [], dealer = [], chips = 1000, bet = 25, wager = 0;
+let won = 0, streak = 0, bestStreak = 0, playing = false, reveal = false;
+function buildShoe(){
+  shoe = [];
+  for (let d = 0; d < 6; d++)
+    for (const s of SUITS) for (const r of RANKS) shoe.push({rank:r, suit:s});
+  for (let i = shoe.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [shoe[i], shoe[j]] = [shoe[j], shoe[i]];
+  }
+}
+function draw(){ if (shoe.length < 52) buildShoe(); return shoe.pop(); }
+function value(hand){
+  let total = 0, aces = 0;
+  for (const c of hand){
+    if (c.rank === "A"){ total += 11; aces++; }
+    else if ("JQK".includes(c.rank)) total += 10;
+    else total += Number(c.rank);
+  }
+  while (total > 21 && aces > 0){ total -= 10; aces--; }
+  return total;
+}
+const isBlackjack = hand => hand.length === 2 && value(hand) === 21;
+function cardEl(card, faceDown){
+  const el = document.createElement("div");
+  if (faceDown){
+    el.className = "card back";
+    el.innerHTML = '<div class="pip">★</div>';
+    el.setAttribute("aria-label", "face-down card");
+    return el;
+  }
+  el.className = "card" + ((card.suit === "♥" || card.suit === "♦") ? " red" : "");
+  el.innerHTML = `<div class="corner">${card.rank}<br>${card.suit}</div>` +
+                 `<div class="pip">${card.suit}</div>` +
+                 `<div class="corner br">${card.rank}<br>${card.suit}</div>`;
+  el.setAttribute("aria-label", `${card.rank} of ${card.suit}`);
+  return el;
+}
+function render(){
+  $("dealerHand").replaceChildren(...dealer.map((c,i) => cardEl(c, i === 1 && !reveal)));
+  $("playerHand").replaceChildren(...player.map(c => cardEl(c, false)));
+  $("dealerScore").textContent = dealer.length
+    ? "— " + (reveal ? value(dealer) : value([dealer[0]]) + " + ?") : "";
+  $("playerScore").textContent = player.length ? "— " + value(player) : "";
+  $("chips").textContent = chips;
+  $("bet").textContent = playing ? wager : bet;
+  $("won").textContent = won;
+  $("streak").textContent = bestStreak;
+  $("shoe").textContent = shoe.length;
+  $("dealBtn").disabled = playing;
+  $("hitBtn").disabled = !playing;
+  $("standBtn").disabled = !playing;
+  $("doubleBtn").disabled = !playing || player.length !== 2 || chips < wager;
+  document.querySelectorAll(".chip").forEach(b => b.disabled = playing);
+}
+function say(text){ $("message").textContent = text; }
+function settle(){
+  reveal = true; playing = false;
+  const p = value(player), d = value(dealer);
+  let payout = 0, text;
+  if (p > 21){ text = `Bust at ${p}. The dealer takes ${wager}.`; streak = 0; }
+  else if (isBlackjack(player) && !isBlackjack(dealer)){
+    payout = wager + Math.floor(wager * 1.5);
+    text = `Blackjack! You win ${payout - wager} chips (pays 3:2).`;
+  }
+  else if (d > 21){ payout = wager * 2; text = `Dealer busts at ${d}. You win ${wager}!`; }
+  else if (p > d){ payout = wager * 2; text = `${p} beats ${d}. You win ${wager}!`; }
+  else if (p === d){ payout = wager; text = `Push at ${p}. Your bet comes back.`; }
+  else { text = `Dealer's ${d} beats your ${p}. You lose ${wager}.`; streak = 0; }
+  if (payout > wager){ won++; streak++; bestStreak = Math.max(bestStreak, streak); }
+  chips += payout;
+  if (chips <= 0){ chips = 1000; text += " The house refills you to 1,000 chips."; }
+  say(text + " Deal again?");
+  render();
+}
+function dealerPlay(){
+  reveal = true;
+  while (value(dealer) < 17) dealer.push(draw());
+  settle();
+}
+function deal(){
+  if (playing) return;
+  if (bet > chips) bet = chips;
+  wager = bet; chips -= wager;
+  player = [draw(), draw()]; dealer = [draw(), draw()];
+  reveal = false; playing = true;
+  if (isBlackjack(player) || isBlackjack(dealer)){ settle(); return; }
+  say(`You have ${value(player)}. Hit, stand, or double down?`);
+  render();
+}
+function hit(){
+  if (!playing) return;
+  player.push(draw());
+  if (value(player) > 21) settle();
+  else if (value(player) === 21) dealerPlay();
+  else { say(`You have ${value(player)}. Hit or stand?`); render(); }
+}
+function stand(){ if (playing) dealerPlay(); }
+function doubleDown(){
+  if (!playing || player.length !== 2 || chips < wager) return;
+  chips -= wager; wager *= 2;
+  player.push(draw());
+  if (value(player) > 21) settle(); else dealerPlay();
+}
+$("dealBtn").addEventListener("click", deal);
+$("hitBtn").addEventListener("click", hit);
+$("standBtn").addEventListener("click", stand);
+$("doubleBtn").addEventListener("click", doubleDown);
+document.querySelectorAll(".chip").forEach(b =>
+  b.addEventListener("click", () => { bet = Math.min(Number(b.dataset.v), chips); render(); }));
+document.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (k === "d") deal(); else if (k === "h") hit();
+  else if (k === "s") stand(); else if (k === "x") doubleDown();
+});
+buildShoe();
+render();
+</script>
+</body>
+</html>
